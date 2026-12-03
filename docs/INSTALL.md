@@ -2,11 +2,11 @@
 
 [返回项目首页](../README.md#快速开始)
 
-当前正式版为 **v2.0.0**，默认使用 `main` 分支。Skill 由 Agent 执行；图像生成使用你已配置的模型账号与额度。
+当前正式版为 **v3.0.0**，默认使用 `main` 分支。Skill 由 Agent 执行；图像生成使用你已配置的模型账号与额度。
 
 | Agent / 环境 | 接入方式 | 当前条件 |
 | --- | --- | --- |
-| **Codex** | 安装到 `~/.codex/skills/video-cover-generator` | 已有本仓库作品案例；使用环境提供的 `image_gen`，或配置 Dreamina CLI。 |
+| **Codex** | 安装到 `~/.codex/skills/video-cover-generator` | 推荐。内置 `image_gen` 走 ChatGPT 订阅，不需要 API Key；也可配置 Dreamina CLI。 |
 | **Claude Code** | 安装到 `~/.claude/skills/video-cover-generator` | 提供安装方式；需先配置 Dreamina CLI 并验证生图调用，完整流程待宿主实测。 |
 | **其他本地 Agent** | 安装到该 Agent 的技能目录，读取 `SKILL.md` | 需能查看图片、读写文件、执行 Python/FFmpeg，并调用已配置的生图工具；接入后需验证。 |
 | **豆包工作等国内 Agent / 工作流平台** | 按平台能力加载 Skill 或拆解为工作流步骤 | 待适配、待验证；需接通视频处理、确认交互、图像生成和成片检查。 |
@@ -67,6 +67,14 @@ python3 scripts/detect_dreamina_capabilities.py --requested auto
 ```
 
 
+
+### 可选依赖：读口播、预览和保底
+
+- **Pillow**（`scripts/requirements.txt` 已包含）：主页格子预览 `feed_preview.py` 和代码保底 `code_cover.py` 需要。
+- **whisper.cpp + 模型**：只在视频没有稿子和字幕时用来转写口播。macOS 可 `brew install whisper-cpp`，模型默认找 `~/models/whisper/ggml-large-v3-turbo-q5_0.bin`（约 550MB），也可用 `--whisper-model` 或环境变量 `WHISPER_MODEL` 指定。没装时命令会提示缺什么，不会自动安装。
+- **代码保底抠图**：macOS 自带的 Vision（`scripts/cutout.swift`），不用装东西。
+
+系列和封面战绩表存在 `~/.video-cover`（可用环境变量 `VIDEO_COVER_HOME` 改位置），不在 Skill 目录里；Codex 和 Claude Code 各装一份 Skill 时共用这份数据，更新或重装 Skill 也不会丢。
 
 ### 已有安装如何更新
 

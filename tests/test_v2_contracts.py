@@ -28,6 +28,7 @@ class V2ContractTests(unittest.TestCase):
     def write_analysis(self, has_person=True):
         analysis = {
             "content_summary": "讲清一个 AI 工具能完成什么任务",
+            "spoken_opening": "这个 AI 工具到底能做什么？",
             "hook_summary": "展示真实方法和结果",
             "verified_proof": [],
             "cover_promise": "看懂工具的实际价值",

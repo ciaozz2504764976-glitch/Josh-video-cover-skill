@@ -6,3 +6,4 @@ __pycache__/
 /assets/comparison/original-five-categories.png
 /assets/evidence/douyin-*.png
 /references/video_cover_skill_*report*.md
+.venv/

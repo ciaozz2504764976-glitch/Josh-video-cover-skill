@@ -70,7 +70,8 @@
 - **质量：** 按题材设计字体、人物、产品与光影，同时检查大图质感和小图辨识度。
 - **效率：** 默认两张差异化竖版，选定后续作一张横版；复用已有选择，逐张检查、完成即交付。
 - **点击吸引力：** 把视频里的问题、收益或结果，变成一眼读懂的标题与主视觉。
-- **系列一致性：** 横竖版沿用选中方向的文案、人像、配色和字体。
+- **系列一致性：** 同一个栏目登记一次系列，每期自动沿用上一期定稿的纸、字、配色和印章；横竖版沿用选中方向的文案、人像和主物。
+- **越用越懂你的观众：** 每期记下封面点击率，攒够了就能看出你的观众更爱点哪种标题、主物和动作。
 
 ## 快速开始
 
@@ -111,9 +112,34 @@ https://github.com/joshzhao-ai/Josh-video-cover-skill
 
 [查看双模型作品集](docs/GALLERY.md)
 
-## v2.2：更少等待，保留选中的风格
+## v3.0：先听口播，再沿用你的系列
 
-默认两张竖版选方向，再出一张原生横版。已有标题、人像和分析直接复用；检查通过即交付。修改另存，用户更喜欢原版时直接恢复，不再重做。
+标题从视频开头那句话里来；同一个栏目登记一次系列，之后每期把上一期定稿当风格参考；生成后放进主页格子里，和前几期排在一起看。
+
+**米白纸印刷系列 · 一个 AI 教程栏目的连续两期（已发布）**
+
+<table>
+<tr>
+<td width="20%" align="center"><a href="assets/showcase/paper-series-skill-explainer-3x4.jpg"><img src="assets/showcase/paper-series-skill-explainer-3x4.jpg" width="180" alt="复杂概念 一条指令做成 科普视频：本人举着芥末黄手册"></a></td>
+<td width="30%" align="center"><a href="assets/showcase/paper-series-skill-explainer-4x3.jpg"><img src="assets/showcase/paper-series-skill-explainer-4x3.jpg" width="260" alt="同一期的原生横版"></a></td>
+<td width="20%" align="center"><a href="assets/showcase/paper-series-selfie-stickers-3x4.jpg"><img src="assets/showcase/paper-series-selfie-stickers-3x4.jpg" width="180" alt="一张自拍 做套会动的 表情包：本人照片变 Q 版贴纸"></a></td>
+<td width="30%" align="center"><a href="assets/showcase/paper-series-selfie-stickers-4x3.jpg"><img src="assets/showcase/paper-series-selfie-stickers-4x3.jpg" width="260" alt="同一期的原生横版"></a></td>
+</tr>
+<tr><td colspan="2" align="center">标题压缩自口播开头；主物是片里的比喻物（工作手册），人举着它</td><td colspan="2" align="center">主物是结果（会动的表情包）；纸、字、配色、印章跟着系列走</td></tr>
+</table>
+
+[案例、真实提示词与返工记录](references/paper_print_series_showcase.md)
+
+v3 新增：
+
+- **先读口播**：有稿子读稿子，有字幕读字幕，都没有就用本机 whisper 转写。标题候选里一定有一版「口播开头压缩版」，数字和结论只用视频里说过的。
+- **封面系列**：登记一次参考封面、配色、印章、本人照片和标题规则，之后自动把最新定稿当 Image 1 风格参考，竖版横版都不用手写提示词。
+- **具体画面提示词**：Agent 写一句具体画面（谁、拿着什么、怎么动），构建器逐行写死文案和颜色、点名易错字，再加上标题占比和检查要求。
+- **更严的检查**：缩到 240px 宽主物要认得出；人要举着或指着主物；界面截图不能当主物；批注不能挨着别的数字。新增主页格子预览。
+- **封面战绩表**：每期记下标题类型、主物、动作和封面点击率，越用越懂你的观众。
+- **Codex 优先**：Codex 内置生图走订阅，不需要 API Key。在别的环境 API 没额度时，到 Codex 说一句「继续这个封面任务」就能接着出图。都不能用时，还有代码拼版保底。
+
+## 更多用户确认的案例
 
 **DeepSeek Harness · 闷声发大财**
 
@@ -151,7 +177,7 @@ https://github.com/joshzhao-ai/Josh-video-cover-skill
 
 ```mermaid
 flowchart LR
-    A[上传视频<br/>Agent 分析亮点] --> B[你确认<br/>标题与人像]
+    A[上传视频<br/>Agent 听口播、看画面] --> B[你确认<br/>标题与人像]
     B --> C[Agent 并行生成并检查<br/>2 张竖版]
     C --> D[你选竖版方向<br/>Agent 续作 1 张横版]
     D --> E[检查通过即交付<br/>横竖封面]
@@ -167,8 +193,8 @@ flowchart LR
 <summary>看一段实际使用方式</summary>
 
 ```text
-你：给这个视频制作封面。[附视频]
-AI：分析视频，给出标题和人像选项。
+你：给这个视频制作封面，和上一期一个系列。[附视频]
+AI：读口播、看画面，给出标题（第一版就是开头那句的压缩）和人像选项。
 你：1B。[上传人像，选标题 B]
 AI：并行生成并检查 2 张不同方向的竖版，完成一张就展示一张。
 你：选第 2 张。
@@ -191,6 +217,14 @@ AI：生成并检查 1 张延续该方向的横版，通过后直接交付横竖
 
 工作流以可发布封面为目标，并包含逐张检查与重做。生成模型仍可能出现错字、手部异常或人物偏差，最终发布前请确认文字、身份和素材使用权限。
 
+**生图 API 没额度了怎么办？**
+
+在 Codex 里用：Codex 内置生图走 ChatGPT 订阅，不需要 API Key。在别的 Agent 里做到一半没额度时，把任务文件夹交给 Codex，说「继续这个封面任务：<文件夹>」，它会照着已准备好的参考图和提示词接着出图。两边都不能用时，Skill 提供代码拼版保底（人做不出动作，效果弱一些）。
+
+**怎么让每期封面像一个系列？**
+
+把上一期满意的定稿、本人照片、配色和印章字登记成系列（`scripts/cover_series.py`）。之后每期都会自动拿最新定稿当风格参考。系列存在你电脑的 `~/.video-cover`，不会进 Skill 仓库。
+
 **能做批量测试和模型对比吗？**
 
 仓库提供评测材料。比较时固定原视频、标题、人像、比例与路线，每次只改变一个变量，具体见 [评测协议](EVALUATION.md)。
@@ -203,8 +237,13 @@ AI：生成并检查 1 张延续该方向的横版，通过后直接交付横竖
 | [SKILL.md](SKILL.md) | Agent 执行流程、确认节点与交付要求 |
 | [标题策略](references/cover_title_strategy.md) | 主题锚点、点击理由与内容证据 |
 | [风格配置](references/style_profiles.json) | 风格族及其适用条件 |
-| [状态管理](scripts/cover_workflow_state.py) | 记录选择并检查关键步骤 |
-| [提示词构建](scripts/codex_showcase_prompt_builder.py) | 两套模型适配策略 |
+| [读口播](scripts/transcribe.py) | 稿子 / 字幕 / 本地 whisper，取出口播开头 |
+| [状态管理](scripts/cover_workflow_state.py) | 记录选择、检查关键步骤，`next` 告诉任何 Agent 下一步 |
+| [提示词构建](scripts/codex_showcase_prompt_builder.py) | 具体画面 + 系列风格参考；两套模型适配策略 |
+| [封面系列](scripts/cover_series.py) | 登记系列、更新最新参考封面 |
+| [主页格子预览](scripts/feed_preview.py) | 缩略图和主页格子里的样子 |
+| [封面战绩表](scripts/cover_ledger.py) | 记录点击率，按标题类型、主物、动作汇总 |
+| [代码保底](scripts/code_cover.py) | 生图都不能用时的代码拼版 |
 | [Dreamina 能力探测](scripts/detect_dreamina_capabilities.py) | 检测本机可用模型 |
 | [评测协议](EVALUATION.md) | 流程、画面与版本回归验收 |
 | [更新记录](CHANGELOG.md) | 版本变化 |

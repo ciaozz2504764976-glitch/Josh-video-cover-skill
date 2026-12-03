@@ -1,6 +1,6 @@
 interface:
   display_name: "Josh Video Cover Skill"
-  short_description: "分析本地视频，两版竖图选定后出一版横图，保留质检并优先交付"
+  short_description: "读口播和画面，按你的封面系列出两版竖图，选定后出一版横图，并做小图检查"
   default_prompt: "Use $video-cover-generator to create a high-impact cover from this local video."
 
 policy:
