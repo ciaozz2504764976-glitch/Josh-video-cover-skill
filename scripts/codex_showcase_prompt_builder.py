@@ -12,11 +12,48 @@ import re
 import subprocess
 from pathlib import Path
 
+import cover_series
+
 
 ROOT = Path(__file__).resolve().parents[1]
 STYLE_PROFILES = ROOT / "references" / "style_profiles.json"
 CAPABILITY_SCRIPT = ROOT / "scripts" / "detect_dreamina_capabilities.py"
 ASPECT_RATIO_RELATIVE_TOLERANCE = 0.002
+
+# Characters image models have drawn wrong in real covers, or dense ones that
+# often lose strokes. The hint is added to the prompt when the character appears.
+TRICKY_HINTS = {
+    "包": "勹 enclosing 巳",
+    "频": "步 on the left, 页 on the right",
+    "概": "木 on the left, 既 on the right",
+    "普": "並 on top, 日 below",
+    "器": "four 口 around 犬",
+    "令": "",
+    "藏": "",
+    "戴": "",
+    "赢": "",
+    "爆": "",
+    "囊": "",
+    "疆": "",
+    "衡": "",
+    "微": "",
+    "德": "",
+    "籍": "",
+    "鬓": "",
+}
+
+THUMBNAIL_MUST_CHECK = [
+    "primary hook is readable at feed size",
+    "one-message hierarchy survives after small UI details disappear",
+    "exact Chinese copy has no errors or duplication",
+    "person identity and anatomy are coherent when used",
+    "4:3 preserves the selected 3:4 campaign rather than merely its title",
+    "the hero object is still recognizable when the cover is 240px wide",
+    "the presenter holds, points at or hands over the hero object (a visible action), not standing idle",
+    "a raw app screenshot or UI panel used as the hero is a failure",
+    "handwritten notes or circles never sit next to other digits (a 9 beside a 4 reads as 49)",
+    "the title matches what is said in the video; no new facts or numbers",
+]
 
 
 def read_json(path):
@@ -63,7 +100,24 @@ def infer_theme(analysis):
     return "general_knowledge"
 
 
-def choose_primary_copy(title, hook):
+def copy_lines(copy):
+    lines = [dict(item) for item in copy.get("lines") or [] if str(item.get("text", "")).strip()]
+    if lines:
+        if not any(item.get("role") == "accent" for item in lines):
+            lines[-1]["role"] = "accent"
+        return lines
+    title, hook = copy.get("title", "").strip(), copy.get("hook", "").strip()
+    if hook and hook != title:
+        return [{"text": title, "role": "main"}, {"text": hook, "role": "accent"}]
+    return [{"text": title or hook, "role": "accent"}]
+
+
+def choose_primary_copy(title, hook, lines=None):
+    if lines:
+        accent = [item["text"] for item in lines if item.get("role") == "accent"]
+        main = [item["text"] for item in lines if item.get("role") != "accent"]
+        if accent:
+            return {"primary": accent[0], "topic_label": " ".join(main) or accent[0], "reason": "explicit_lines"}
     hook_is_lead = bool(re.search(r"[?？]|\d|%|吗$|为何|凭啥|为什么|真是", hook))
     if hook_is_lead:
         return {"primary": hook, "topic_label": title, "reason": "question_or_verified_result"}
@@ -246,7 +300,7 @@ def profile_routes(routes, profile_id):
             "label": "真人持物版",
             "territory": "tactile creator-and-brand hero poster",
             "layout": "one giant short headline above; presenter and one official brand object form a strong triangle through a believable two-hand hold; the object has real volume, material and light",
-            "palette": "near-black, paper white and the current brand's one official accent color; never inherit Kimi blue for another brand",
+            "palette": "near-black, paper white and the current brand's one official accent color; never inherit another brand's color",
             "typography": "massive compact editorial display lettering with one brand-color keyword; no generic neon outline",
         },
         {
@@ -443,6 +497,8 @@ def dreamina_prompt_for(analysis, brief, copy, route, ratio, profile_id, profile
     proof_routes = {"proof_editorial", "experiment_proof", "input_to_result", "method_proof", "creator_forward"}
     family = "impact" if route_id in impact_routes else "proof" if route_id in proof_routes else "scene"
     layout = creator_layouts.get(ratio, {}).get(route_id, layouts[family])
+    if route.get("scene"):
+        layout = route.get("landscape_scene") if ratio == "4:3" and route.get("landscape_scene") else route["scene"]
     if ratio == "4:3" and profile_id == "creator_product_interaction" and route.get("variant_mode") == "thumbnail":
         creator_thumbnail_layouts = {
             "creator_hold": "缩略图优先：唯一短标题占左侧58%-62%；真人在右侧约38%，抱持的准确品牌物跨过中线进入标题下方；脸、手和品牌物都保持大而清楚，不做左右分栏",
@@ -457,7 +513,7 @@ def dreamina_prompt_for(analysis, brief, copy, route, ratio, profile_id, profile
         creator_styles = {
             "creator_hold": "高级创作者产品海报，近黑工作室、纸白或银灰大字、只使用当前品牌官方强调色；品牌物有真实厚度、材质、反射和统一轮廓光",
             "creator_forward": "高级广角商业海报，近黑空间、纸白或银灰大字、只使用当前品牌官方强调色；前景品牌物与真人共享同一主光、景深和速度感",
-            "creator_dynamic": "高端AI新品发布杂志海报，近黑与深海军蓝创作者工作室；超大标题是具有厚度、金属倒角和投影的银白编辑字，Kimi K3 或关键词用官方蓝侧光强调；品牌物做近景实体并与人物共享同一轮廓光，背景使用低对比设备光带、速度线和少量粒子，画面饱满、有舞台感和强烈点击冲击",
+            "creator_dynamic": "高端AI新品发布杂志海报，近黑与深海军蓝创作者工作室；超大标题是具有厚度、金属倒角和投影的银白编辑字，产品名或关键词用当前品牌官方强调色侧光强调；品牌物做近景实体并与人物共享同一轮廓光，背景使用低对比设备光带、速度线和少量粒子，画面饱满、有舞台感和强烈点击冲击",
         }
         visual_style = creator_styles.get(route_id, creator_styles["creator_dynamic"])
     elif profile and "黑金" in str(profile.get("name", "")):
@@ -557,6 +613,163 @@ def prompt_for(analysis, brief, copy, route, ratio, profile, source_cover, sourc
     return "\n\n".join(sections)
 
 
+def scene_routes(analysis, person_available):
+    """Agent-written concrete compositions beat abstract route names."""
+    routes = []
+    for index, item in enumerate(analysis.get("cover_scenes") or [], start=1):
+        if not isinstance(item, dict) or not str(item.get("scene", "")).strip():
+            continue
+        route_id = re.sub(r"[^A-Za-z0-9_-]+", "_", str(item.get("id") or f"scene_{index}")).strip("_") or f"scene_{index}"
+        routes.append({
+            "id": route_id,
+            "label": str(item.get("label") or route_id),
+            "territory": "agent-written concrete scene",
+            "presenter": "with_presenter" if person_available else "no_presenter",
+            "palette": str(item.get("palette") or "follow the series or the scene"),
+            "layout": str(item["scene"]).strip(),
+            "typography": str(item.get("typography") or "follow the series title treatment"),
+            "scene": str(item["scene"]).strip(),
+            "landscape_scene": str(item.get("landscape_scene") or "").strip(),
+        })
+    return routes
+
+
+def tricky_line(copy, texts):
+    chars = []
+    for text in texts:
+        for char in text:
+            if char in TRICKY_HINTS and char not in chars:
+                chars.append(char)
+    for char in copy.get("tricky_chars", ""):
+        if not char.isspace() and char not in chars:
+            chars.append(char)
+    if not chars:
+        return "Typography accuracy is critical: every character must be a correct standard simplified Chinese character, with no missing, extra, merged or mirrored strokes."
+    hints = [f"{char} = {TRICKY_HINTS[char]}" for char in chars if TRICKY_HINTS.get(char)]
+    line = "Typography accuracy is critical: every title character must be a correct standard simplified Chinese character, especially " + ", ".join(chars)
+    return line + (f" ({'; '.join(hints)})." if hints else ".")
+
+
+def concrete_references(ratio, presenter, portrait, source_cover, style_references, content_references):
+    refs, roles = [], []
+    for reference in style_references:
+        refs.append(reference)
+        roles.append("style_reference")
+    if presenter and portrait:
+        refs.append(str(Path(portrait).expanduser().resolve()))
+        roles.append("identity_reference")
+    if ratio == "4:3" and source_cover:
+        refs.append(str(Path(source_cover).expanduser().resolve()))
+        roles.append("selected_vertical_reference")
+    for reference in content_references:
+        refs.append(reference)
+        roles.append("content_reference")
+    return refs, roles
+
+
+def concrete_role_detail(role, series):
+    if role == "style_reference":
+        if series:
+            return (f"series style reference ({series.get('name', series.get('id'))}): keep its paper or background, type craft, "
+                    "palette, stamp and title treatment; never copy its words, people, objects or layout")
+        return "style reference: learn hierarchy, type craft, palette and material only; never copy its words, people, objects or layout"
+    if role == "identity_reference":
+        return "the presenter: lock face, hair, age, skin tone and visible wardrobe (clothing type, neckline, color, fabric); photographic and natural"
+    if role == "selected_vertical_reference":
+        return "the user-selected 3:4 cover of this campaign: keep its exact copy, person, hero object, palette and type craft; recompose for 4:3, never crop, stretch or paste it"
+    return "content from this video: keep the real subject, product or result recognizable; ignore its UI text, watermark and layout"
+
+
+def concrete_prompt_for(brief, copy, route, ratio, series, refs, roles, analysis):
+    lines = copy_lines(copy)
+    series = series or {}
+    main_text = series.get("main_text") or "heavy high-contrast display type"
+    accent_text = series.get("accent_text") or "the accent color"
+    accent_mark = series.get("accent_mark", "")
+    style_index = roles.index("style_reference") + 1 if "style_reference" in roles else 0
+    person_index = roles.index("identity_reference") + 1 if "identity_reference" in roles else 0
+    source_index = roles.index("selected_vertical_reference") + 1 if "selected_vertical_reference" in roles else 0
+    accent = next((item["text"] for item in lines if item.get("role") == "accent"), lines[-1]["text"])
+    orientation = "vertical (width:height = 3:4; never 9:16 or 2:3)" if ratio == "3:4" else "horizontal (width:height = 4:3; never 16:9 or 3:2)"
+    head = [f"Premium native {ratio} {orientation} short-video cover" + (f", part of the same series as Image {style_index}." if series and style_index else ".")]
+    if series and style_index:
+        look = series.get("look") or "the reference's paper, type craft and palette"
+        head.append(f"Keep Image {style_index}'s series look: {look}. Do not copy Image {style_index}'s words, people, objects or layout; this is a new composition.")
+    if source_index:
+        head.append(
+            f"This is the native 4:3 continuation of the selected vertical cover in Image {source_index}: inherit its exact copy, person, hero object, "
+            "palette, texture and type craft, but recompose for a wide frame. Do not crop, stretch, paste or merely spread the vertical cover sideways."
+        )
+
+    texts = [item["text"] for item in lines] + [series.get("stamp_text", ""), copy.get("subtitle", "")]
+    copy_block = [tricky_line(copy, texts), "Exact Chinese copy (render each exactly once, no other Chinese text anywhere):"]
+    for index, item in enumerate(lines, start=1):
+        if item.get("role") == "accent":
+            mark = f", with {accent_mark}" if accent_mark else ""
+            copy_block.append(f"- Line {index}, {accent_text}, the largest line{mark}: 「{item['text']}」")
+        else:
+            copy_block.append(f"- Line {index}, {main_text}: 「{item['text']}」")
+    if series.get("stamp_text"):
+        copy_block.append(f"- {series.get('stamp_style') or 'Small stamped ink label above line 1'}: 「{series['stamp_text']}」")
+    if copy.get("subtitle") and copy.get("subtitle") != series.get("stamp_text"):
+        copy_block.append(f"- Small secondary line: 「{copy['subtitle']}」")
+
+    if ratio == "3:4":
+        hierarchy = (f"Title block: the upper ~40-50% of the canvas, left aligned, huge, never covered by the person or hero; "
+                     f"「{accent}」 is the first thing read at thumbnail size.")
+    else:
+        hierarchy = ("Title block owns roughly 50-60% of the whole canvas area: it spans more than half the width and about 75-80% of the height; "
+                     f"「{accent}」 is the first read. Never shrink the title or push the person into the distance to make room.")
+
+    scene = route.get("scene") or route.get("layout", "")
+    if ratio == "4:3":
+        scene = route.get("landscape_scene") or (
+            "Re-stage the selected cover for a wide frame: the title block on one side (left by default), huge, from near the top margin to near the bottom margin; "
+            "the presenter waist-up with a large face (about 65-75% of the canvas height) on the other side doing the same action with the same hero object; "
+            "the hero overlaps the edge of the title block slightly for depth without covering any character; any evidence object stays small and secondary."
+        )
+    composition = ["Composition:", f"- {scene}"]
+    if person_index:
+        style = series.get("person_style") or "integrated with the scene light and shadows"
+        action = str(analysis.get("hero_action") or "hold it up toward the viewer, point at it, or hand it toward the lens").strip()
+        composition.append(
+            f"- Person: the presenter from Image {person_index} (same face, hair and visible wardrobe; photographic; natural, confident expression), {style}. "
+            f"The person must physically interact with the hero object — {action} — never stand idle beside it."
+        )
+    else:
+        composition.append("- No people, no invented faces or hands.")
+    composition.append(
+        f"- Hero object: {brief['hero_object']}. Make it big, simple and instantly recognizable when the cover is shrunk to 240px wide: "
+        "clear silhouette, bold color, no small text on it. Never use a raw app screenshot, UI panel or chart as the hero."
+    )
+    if brief.get("evidence_object") and brief["evidence_object"] != brief["hero_object"]:
+        composition.append(f"- Secondary evidence, smaller and behind or below the hero: {brief['evidence_object']}. It only needs to be recognized, never read.")
+    composition.append("- If a handwritten note, arrow or circle is added, keep it away from any other number so digits cannot merge (a 9 beside a 4 reads as 49).")
+
+    image_lines = ["Input images:"] + [
+        f"- Image {index}: {concrete_role_detail(role, series)}." for index, role in enumerate(roles, start=1)
+    ] if roles else ["No input images. Do not invent a recognizable real person."]
+
+    palette = series.get("palette_text") or route.get("palette", "")
+    closing = []
+    if palette:
+        closing.append(f"Palette: {palette}.")
+    if series.get("avoid"):
+        closing.append(f"Avoid: {series['avoid']}.")
+    closing.append(
+        "High contrast, tactile, premium, uncluttered; nothing important cropped; generous safe margins; no logos, watermark, QR code, "
+        "platform marks, app UI or extra text; it must read clearly as a small feed thumbnail."
+    )
+    return "\n\n".join([
+        "\n".join(head),
+        "\n".join(copy_block),
+        hierarchy,
+        "\n".join(composition),
+        "\n".join(image_lines),
+        " ".join(closing),
+    ])
+
+
 def resolve_dreamina_model(requested):
     completed = subprocess.run(
         ["python3", str(CAPABILITY_SCRIPT), "--requested", requested],
@@ -635,13 +848,25 @@ def load_copy_and_person(args):
 def build_requests(args):
     analysis = read_json(args.analysis)
     job, copy, person_mode, portrait, pose_reference, source_cover, source_route = load_copy_and_person(args)
-    copy["primary"] = choose_primary_copy(copy["title"], copy["hook"])["primary"]
-    copy["topic_label"] = choose_primary_copy(copy["title"], copy["hook"])["topic_label"]
+    copy.setdefault("subtitle", "")
+    primary_copy = choose_primary_copy(copy["title"], copy["hook"], copy.get("lines"))
+    copy["primary"] = primary_copy["primary"]
+    copy["topic_label"] = primary_copy["topic_label"]
     brief = brief_from_analysis(analysis, copy["title"], copy["hook"], copy["subtitle"])
     person_available = person_mode in {"uploaded-photo", "frame-cutout"} and bool(portrait)
-    profile_id, profile = select_profile(analysis, person_available, args.style_profile)
+    series_id = (getattr(args, "series", "") or (job or {}).get("series", "") or str(analysis.get("series", "") or "")).strip()
+    series = cover_series.load_series(series_id) if series_id else None
+    if series and args.style_profile == "auto":
+        profile_id, profile = "", None
+    else:
+        profile_id, profile = select_profile(analysis, person_available, args.style_profile)
     selected_style = profile_reference(profile, args.ratio)
     style_references = []
+    if series and args.engine == "image2":
+        series_refs = series["references"].get(args.ratio) or []
+        if args.ratio == "3:4" and not series_refs:
+            raise SystemExit(f"Series '{series_id}' has no 3:4 reference cover. Add one with cover_series.py add-reference.")
+        style_references.extend(series_refs[:1])
     for item in args.style_reference:
         reference = Path(item).expanduser().resolve()
         if not reference.exists():
@@ -681,8 +906,10 @@ def build_requests(args):
                             if role == "content_reference" and Path(ref).exists()
                         )
                         break
-    all_routes = routes_for_theme(brief["theme"], person_available)
-    all_routes = profile_routes(all_routes, profile_id)
+    all_routes = scene_routes(analysis, person_available)
+    if not all_routes:
+        all_routes = routes_for_theme(brief["theme"], person_available)
+        all_routes = profile_routes(all_routes, profile_id)
     wanted = set(args.routes)
     if wanted:
         all_routes = [route for route in all_routes if route["id"] in wanted]
@@ -696,7 +923,10 @@ def build_requests(args):
         elif not wanted:
             all_routes = [all_routes[0]]
     elif args.ratio == "3:4" and not wanted:
-        all_routes = default_vertical_routes(all_routes, getattr(args, "vertical_count", 2))
+        if all_routes[0].get("scene"):
+            all_routes = all_routes[:getattr(args, "vertical_count", 2)]
+        else:
+            all_routes = default_vertical_routes(all_routes, getattr(args, "vertical_count", 2))
     landscape_variants = getattr(args, "landscape_variants", "thumbnail")
     if landscape_variants not in {"faithful", "thumbnail", "both"}:
         raise SystemExit("--landscape-variants must be faithful, thumbnail or both.")
@@ -721,18 +951,27 @@ def build_requests(args):
         for route_id, variant in variants:
             identity_reference = portrait
             selected_reference = source_cover if args.engine != "dreamina" or args.dreamina_use_selected_cover else ""
-            refs, roles = references_for(variant, args.ratio, identity_reference, selected_reference, "")
-            if args.engine != "dreamina" or args.dreamina_mode == "grounded":
-                for reference in content_references:
-                    refs.append(reference)
-                    roles.append("content_reference")
-                for reference in style_references:
-                    refs.append(reference)
-                    roles.append("style_reference")
-            if args.engine == "dreamina":
-                prompt = dreamina_prompt_for(analysis, brief, copy, variant, args.ratio, profile_id, profile, source_cover, source_route, refs, roles)
+            # Series or agent-written scenes use the concrete prompt; otherwise keep the v2 route contract.
+            concrete = args.engine == "image2" and (series is not None or bool(variant.get("scene")))
+            if concrete:
+                refs, roles = concrete_references(
+                    args.ratio, variant["presenter"] == "with_presenter", identity_reference,
+                    selected_reference, style_references, content_references,
+                )
+                prompt = concrete_prompt_for(brief, copy, variant, args.ratio, series, refs, roles, analysis)
             else:
-                prompt = prompt_for(analysis, brief, copy, variant, args.ratio, profile, source_cover, source_route, refs, roles)
+                refs, roles = references_for(variant, args.ratio, identity_reference, selected_reference, "")
+                if args.engine != "dreamina" or args.dreamina_mode == "grounded":
+                    for reference in content_references:
+                        refs.append(reference)
+                        roles.append("content_reference")
+                    for reference in style_references:
+                        refs.append(reference)
+                        roles.append("style_reference")
+                if args.engine == "dreamina":
+                    prompt = dreamina_prompt_for(analysis, brief, copy, variant, args.ratio, profile_id, profile, source_cover, source_route, refs, roles)
+                else:
+                    prompt = prompt_for(analysis, brief, copy, variant, args.ratio, profile, source_cover, source_route, refs, roles)
             prompt_file = out / f"{route_id}.prompt.txt"
             prompt_file.write_text(prompt, encoding="utf-8")
             request = {
@@ -742,6 +981,8 @@ def build_requests(args):
                 "ratio": args.ratio,
                 "engine": args.engine,
                 "style_profile": profile_id or "none",
+                "series": series_id,
+                "prompt_style": "concrete_scene" if concrete else "route_contract",
                 "creative_route": variant,
                 "copy": copy,
                 "cover_promise": brief["cover_promise"],
@@ -778,6 +1019,7 @@ def build_requests(args):
             "theme": brief["theme"],
             "copy": copy,
             "style_profile": profile_id or "none",
+            "series": series_id,
             "selected_vertical": str(Path(source_cover).expanduser().resolve()) if source_cover else "",
             "selected_route": source_route,
         },
@@ -789,13 +1031,7 @@ def build_requests(args):
                 "within_tolerance": "Keep native pixels; do not regenerate for harmless pixel rounding.",
                 "no_crop_or_stretch": True,
             },
-            "must_check": [
-                "primary hook is readable at feed size",
-                "one-message hierarchy survives after small UI details disappear",
-                "exact Chinese copy has no errors or duplication",
-                "person identity and anatomy are coherent when used",
-                "4:3 preserves the selected 3:4 campaign rather than merely its title",
-            ],
+            "must_check": list(THUMBNAIL_MUST_CHECK),
         },
         "routes": requests,
     }
@@ -831,6 +1067,7 @@ def main():
     )
     parser.add_argument("--dreamina-resolution", default="2k", choices=["2k", "4k"])
     parser.add_argument("--style-profile", default="auto")
+    parser.add_argument("--series", default="", help="Registered series id (cover_series.py); its newest cover becomes Image 1 style reference.")
     parser.add_argument("--style-reference", action="append", default=[])
     parser.add_argument("--content-reference", action="append", default=[])
     parser.add_argument("--source-cover", default="")

@@ -16,6 +16,15 @@
 
 竖版对应首页的 32.8% 封面点击率案例。横版延续人物、标题与橙黑色系，重新组织文字、面部和前景物体的空间；该数据不代表横版的发布表现。
 
+## 米白纸印刷系列：同一个栏目的连续两期
+
+| 3:4 竖版 | 4:3 横版 |
+|:---:|:---:|
+| <img src="../assets/showcase/paper-series-skill-explainer-3x4.jpg" width="300" alt="复杂概念 一条指令做成 科普视频"> | <img src="../assets/showcase/paper-series-skill-explainer-4x3.jpg" width="520" alt="同一期的原生横版"> |
+| <img src="../assets/showcase/paper-series-selfie-stickers-3x4.jpg" width="300" alt="一张自拍 做套会动的 表情包"> | <img src="../assets/showcase/paper-series-selfie-stickers-4x3.jpg" width="520" alt="同一期的原生横版"> |
+
+两期都已发布。标题压缩自口播开头，主物是片里的比喻物或结果；后一期以前一期定稿为风格参考。[案例与提示词](../references/paper_print_series_showcase.md)。
+
 ## 更多双模型创作案例
 
 以下作品用于展示视觉设计和双尺寸能力，未将首页发布成绩归属于这些不同版本。

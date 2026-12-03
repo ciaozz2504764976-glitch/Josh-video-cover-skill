@@ -1,5 +1,23 @@
 # Changelog
 
+## 3.0.0 · 2026-12-03
+
+- 新增读口播：`transcribe.py` 按 稿子 > 字幕 > 视频旁的同名字幕 > 本地 whisper.cpp 取得口播，单独保存口播开头；`analysis.json` 必须写 `spoken_opening`（无人声视频除外），标题候选必须有一版「口播开头压缩版」。缺转写工具时只提示，不自动安装。
+- 新增封面系列：`cover_series.py` 登记参考封面、本人照片、配色、印章和标题行规则；构建器 `--series` 自动把系列最新定稿当 Image 1 风格参考，竖版横版都走构建器。系列存在 `~/.video-cover`，不进 Skill 仓库。
+- 文案改为逐行登记（`choose-title --line --accent-line`），每行写死颜色和大小；构建器自动点名易错字（如「包 = 勹 包住 巳」）。
+- 新增具体画面提示词：`analysis.json` 的 `cover_scenes` 写两条具体画面，构建器包上文案、标题占比、主物、动作和批注要求；没有时退回原路线库。
+- 检查规则补充：缩到 240px 宽主物要认得出；人要举着、指着或递出主物；界面截图当主物不合格；批注不能挨着别的数字。新增 `feed_preview.py` 主页格子预览。
+- 新增封面战绩表 `cover_ledger.py`：记录标题类型、主物、动作、系列和封面点击率，按类别汇总，样本少时标注只作参考。
+- Codex 优先：说明内置 `image_gen` 的参考图顺序（逐张 `view_image`）和存图方式；新增 `cover_workflow_state.py next`，任何 Agent 都能从任务文件夹接着做，API 没额度时转到 Codex 继续。
+- 新增代码保底 `code_cover.py` + `cutout.swift`（macOS Vision 抠图），只在 Codex 和 API 都不能生图时使用，并写明弱点。
+- SKILL.md 精简改写：即梦细则移到 `references/dreamina_adapter.md`，系列登记和代码保底移到 `references/series_and_fallback.md`；去掉通用代码里残留的单一品牌配色描述。
+- 新增米白纸印刷系列案例（两期已发布封面，含真实提示词和返工记录）。
+
+## 2.2.0 · 2026-11-14
+
+- 默认改为两张竖版、选定后一张原生横版；复用已有标题、人像和分析，检查通过即交付。
+- 新增 DeepSeek 原版人像横竖案例与 Claude Code 黑橙案例。
+
 ## 2.0.0 · 2026-09-21
 
 - README 增加三题材、三种生成方式的 9 图对照，八种表达方式的案例墙与使用流程图；缩短快速开始，将安装细节移至独立指南。

@@ -11,6 +11,8 @@ import json
 from datetime import datetime, timezone
 from pathlib import Path
 
+import cover_series
+
 
 SCHEMA_VERSION = 2
 
@@ -80,7 +82,18 @@ def command_record_analysis(args):
     job = load_job(args.job)
     analysis_path = Path(args.analysis).expanduser().resolve()
     analysis = read_json(analysis_path)
+    transcript_source = str(analysis.get("transcript_source", "")).strip()
+    if transcript_source != "none" and not str(analysis.get("spoken_opening", "")).strip():
+        raise SystemExit(
+            "analysis.spoken_opening is empty. Run scripts/transcribe.py first and copy the opening line; "
+            'set "transcript_source": "none" only when the video has no speech.'
+        )
+    series_id = str(analysis.get("series", "") or "").strip()
+    if series_id:
+        cover_series.load_series(series_id)
     job["analysis"] = str(analysis_path)
+    job["series"] = series_id
+    job["spoken_opening"] = str(analysis.get("spoken_opening", "")).strip()
     job["person_required"] = bool(analysis.get("has_real_person"))
     job["portrait_frame_quality"] = analysis.get("portrait_frame_quality", "poor")
     job["pose_reference"] = str(analysis.get("pose_reference_frame", "") or "")
@@ -95,7 +108,13 @@ def command_record_analysis(args):
 def command_choose_person(args):
     job = load_job(args.job)
     mode = args.mode
-    portrait = str(Path(args.portrait).expanduser().resolve()) if args.portrait else ""
+    portrait_value = args.portrait
+    series_id = getattr(args, "series", "") or ""
+    if not portrait_value and series_id and mode in {"uploaded-photo", "frame-cutout"}:
+        portrait_value = cover_series.load_series(series_id).get("portrait", "")
+        if not portrait_value:
+            raise SystemExit(f"Series '{series_id}' has no portrait. Pass --portrait.")
+    portrait = str(Path(portrait_value).expanduser().resolve()) if portrait_value else ""
     pose_reference = (
         str(Path(args.pose_reference).expanduser().resolve())
         if args.pose_reference else (job.get("pose_reference", "") or portrait)
@@ -121,18 +140,42 @@ def command_choose_person(args):
     print(job["phase"])
 
 
+def normalise_lines(lines, accent_line):
+    texts = [item.strip() for item in lines if item and item.strip()]
+    if not texts:
+        return []
+    accent = accent_line or len(texts)
+    if not 1 <= accent <= len(texts):
+        raise SystemExit(f"--accent-line must be between 1 and {len(texts)}.")
+    return [{"text": text, "role": "accent" if index == accent else "main"} for index, text in enumerate(texts, start=1)]
+
+
 def command_choose_title(args):
     job = load_job(args.job)
     if job.get("person_required") and not job.get("person_mode"):
         raise SystemExit("Choose the portrait strategy before confirming the title.")
+    lines = normalise_lines(getattr(args, "line", []) or [], getattr(args, "accent_line", 0) or 0)
     title = args.title.strip()
     hook = args.hook.strip()
     subtitle = args.subtitle.strip()
+    if lines:
+        main = [item["text"] for item in lines if item["role"] == "main"]
+        accent = [item["text"] for item in lines if item["role"] == "accent"]
+        title = title or " ".join(main) or accent[0]
+        hook = hook or accent[0]
     if not title:
-        raise SystemExit("--title is required.")
+        raise SystemExit("--title (or --line) is required.")
     if not hook:
         raise SystemExit("--hook is required. Use a concise click reason, not an empty placeholder.")
     job["copy"] = {"title": title, "hook": hook, "subtitle": subtitle}
+    if lines:
+        job["copy"]["lines"] = lines
+    source = getattr(args, "source", "") or ""
+    if source:
+        job["copy"]["source"] = source
+    tricky = "".join(dict.fromkeys(ch for ch in (getattr(args, "tricky", "") or "") if not ch.isspace()))
+    if tricky:
+        job["copy"]["tricky_chars"] = tricky
     job["updated_at"] = now()
     job["history"].append({"at": now(), "event": "copy_confirmed", "copy": job["copy"]})
     update_phase(job)
@@ -206,6 +249,64 @@ def command_show(args):
     print(json.dumps(load_job(args.job), ensure_ascii=False, indent=2))
 
 
+def pending_routes(manifest_path):
+    if not manifest_path.exists():
+        return None
+    manifest = read_json(manifest_path)
+    pending = []
+    for route in manifest.get("routes", []):
+        if not Path(route.get("expected_output", "")).exists():
+            pending.append(route)
+    return pending
+
+
+NEXT_STEPS = {
+    "awaiting_analysis": "Run transcribe.py and extract_frames.py, write analysis.json (with spoken_opening), then record-analysis.",
+    "awaiting_person_choice": "Ask the portrait choice (upload / video frame / no person) together with the title candidates, then choose-person.",
+    "awaiting_title_choice": "Show 3 title candidates (A must compress the spoken opening), then choose-title with --line.",
+    "awaiting_landscape_selection": "Ask the user to pick one 4:3 candidate, then select-landscape.",
+    "complete": "Done. Add the final covers to the series (cover_series.py add-reference) and the ledger (cover_ledger.py add).",
+}
+
+
+def command_next(args):
+    """Tell any agent (Codex or Claude Code) how to resume this job."""
+    job = load_job(args.job)
+    folder = Path(args.job).expanduser().resolve().parent
+    phase = job.get("phase")
+    print(f"phase: {phase}")
+    if job.get("series"):
+        print(f"series: {job['series']}")
+    if job.get("copy"):
+        lines = job["copy"].get("lines") or []
+        print("copy: " + (" / ".join(item["text"] for item in lines) if lines else f"{job['copy']['title']} / {job['copy']['hook']}"))
+    ratio_dirs = {"ready_for_vertical_generation": ("3:4", "covers_3x4"), "ready_for_landscape_generation": ("4:3", "covers_4x3")}
+    if phase in ratio_dirs:
+        ratio, name = ratio_dirs[phase]
+        manifest = folder / name / "cover_requests.json"
+        pending = pending_routes(manifest)
+        if pending is None:
+            print(f"next: write cover_scenes in analysis.json if missing, then run codex_showcase_prompt_builder.py --ratio {ratio} --out {folder / name}")
+            return
+        registered = {item.get("image") for item in job.get("vertical_candidates" if ratio == "3:4" else "landscape_candidates", [])}
+        print(f"manifest: {manifest}")
+        for route in json.loads(manifest.read_text(encoding="utf-8")).get("routes", []):
+            output = route.get("expected_output", "")
+            state = "registered" if str(Path(output).resolve()) in registered else ("generated" if Path(output).exists() else "TODO")
+            print(f"- route {route['name']}: {state}")
+            if state == "TODO":
+                for index, (ref, role) in enumerate(zip(route.get("reference_images", []), route.get("reference_roles", [])), start=1):
+                    print(f"    Image {index} ({role}): {ref}")
+                print(f"    prompt: {route.get('prompt_file', '')}")
+                print(f"    save to: {output}")
+        if pending:
+            print("next: for each TODO route, view_image the references in this order, image_gen with the prompt, copy the result to 'save to', check it, then register-candidate.")
+        else:
+            print("next: check every image (feed_preview.py), register-candidate each one, then let the user choose.")
+        return
+    print("next: " + NEXT_STEPS.get(phase, "Check the job with show."))
+
+
 def build_parser():
     parser = argparse.ArgumentParser(description="State machine for a video-cover job.")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -222,12 +323,17 @@ def build_parser():
     person.add_argument("--mode", required=True, choices=["uploaded-photo", "frame-cutout", "no-person", "auto"])
     person.add_argument("--portrait", default="")
     person.add_argument("--pose-reference", default="", help="Original full frame/photo for Dreamina pose and wardrobe grounding.")
+    person.add_argument("--series", default="", help="Use the registered series portrait when --portrait is omitted.")
     person.set_defaults(func=command_choose_person)
     title = sub.add_parser("choose-title")
     title.add_argument("--job", required=True)
-    title.add_argument("--title", required=True)
-    title.add_argument("--hook", required=True)
+    title.add_argument("--title", default="")
+    title.add_argument("--hook", default="")
     title.add_argument("--subtitle", default="")
+    title.add_argument("--line", action="append", default=[], help="One title line as it appears on the cover; repeat in order.")
+    title.add_argument("--accent-line", type=int, default=0, help="1-based line that is largest and accent-colored (default: last).")
+    title.add_argument("--source", default="", choices=["", "opening", "hook", "benefit", "question", "user"], help="Where the title came from.")
+    title.add_argument("--tricky", default="", help="Extra characters the image model must draw carefully, e.g. 包频.")
     title.set_defaults(func=command_choose_title)
     candidate = sub.add_parser("register-candidate")
     candidate.add_argument("--job", required=True)
@@ -253,6 +359,9 @@ def build_parser():
     show = sub.add_parser("show")
     show.add_argument("--job", required=True)
     show.set_defaults(func=command_show)
+    nxt = sub.add_parser("next", help="Print where this job stands and exactly what to do next.")
+    nxt.add_argument("--job", required=True)
+    nxt.set_defaults(func=command_next)
     return parser
 
 

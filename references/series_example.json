@@ -1,0 +1,20 @@
+{
+  "_comment": "示例系列。登记：python3 scripts/cover_series.py register --from-json references/series_example.json --id <你的系列id> --stamp '<你的印章字>' --portrait <你的照片>。路径相对本文件。",
+  "id": "paper-print-example",
+  "name": "米白纸印刷系列（示例）",
+  "look": "warm off-white textured cotton paper with soft window-light shadows and fine halftone grain, heavy black editorial display type printed in ink, the biggest line in cobalt blue with risograph texture, one red crayon underline, a small stamped ink label",
+  "main_text": "heavy black ink",
+  "accent_text": "cobalt blue with risograph texture (about 1.3-1.4x the black lines' height)",
+  "accent_mark": "one red crayon underline",
+  "stamp_text": "系列名",
+  "stamp_style": "Small stamped ink label in a thin rectangle, top-left above line 1",
+  "person_style": "as a photographic die-cut cutout with a thick white paper border and a gentle shadow, waist-up",
+  "palette_text": "paper white, ink black, cobalt blue, the hero object's own color, one small red",
+  "title_rule": "2-3 lines; the first lines set up the subject in black, the last line is the result or keyword in cobalt blue, the largest, with a red crayon underline",
+  "avoid": "dark or neon backgrounds, gradients, app UI panels as the hero, logos, extra stickers or labels",
+  "palette": {"paper": "#EEE9DE", "ink": "#161618", "accent": "#1C3ED6", "mark": "#E23422"},
+  "references": {
+    "3:4": ["../assets/showcase/paper-series-skill-explainer-3x4.jpg"],
+    "4:3": ["../assets/showcase/paper-series-skill-explainer-4x3.jpg"]
+  }
+}
